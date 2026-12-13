@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from app import models  # noqa: F401  (registers models on Base.metadata)
 from app.core.errors import AppError
 from app.database import Base, engine
-from app.routers import auth, events
+from app.routers import auth, bookings, events
 
 
 @asynccontextmanager
@@ -20,6 +20,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="Event Ticket Booking System", lifespan=lifespan)
 app.include_router(auth.router)
 app.include_router(events.router)
+app.include_router(bookings.router)
 
 
 @app.exception_handler(AppError)

@@ -2,9 +2,10 @@
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
+from app.models.booking import Booking
 from app.models.event import Event
 
 
@@ -23,6 +24,10 @@ class EventRepository:
 
     def get_by_code(self, code: str) -> Event | None:
         return self.db.scalar(select(Event).where(Event.code == code))
+
+    def has_bookings(self, event_id: int) -> bool:
+        """True if any booking, even a cancelled one, exists for the event."""
+        return bool(self.db.scalar(select(exists().where(Booking.event_id == event_id))))
 
     def search_upcoming(
         self,

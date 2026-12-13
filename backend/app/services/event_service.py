@@ -84,7 +84,15 @@ class EventService:
             raise ConflictError(f"Event code '{new_code}' already exists")
 
     def delete(self, event_id: int) -> None:
-        self.events.delete(self.get(event_id))
+        """Delete an event, unless it has bookings (booking history is never lost)."""
+        event = self.get(event_id)
+        if self.events.has_bookings(event.id):
+            raise ConflictError("Cannot delete an event that has bookings")
+        try:
+            self.events.delete(event)
+        except IntegrityError:  # a booking was created at the very same moment
+            self.events.rollback()
+            raise ConflictError("Cannot delete an event that has bookings")
 
     def _ensure_code_is_free(self, code: str) -> None:
         if self.events.get_by_code(code) is not None:
