@@ -1,10 +1,17 @@
 """Database access for events. No business rules here."""
 from datetime import datetime
+from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.event import Event
+
+
+def _contains(column, text: str):
+    """Case-insensitive 'contains' that treats % and _ in the text literally."""
+    escaped = text.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return column.ilike(f"%{escaped}%", escape="\\")
 
 
 class EventRepository:
@@ -17,9 +24,35 @@ class EventRepository:
     def get_by_code(self, code: str) -> Event | None:
         return self.db.scalar(select(Event).where(Event.code == code))
 
-    def list_upcoming(self, now: datetime) -> list[Event]:
-        query = select(Event).where(Event.starts_at > now).order_by(Event.starts_at, Event.id)
-        return list(self.db.scalars(query))
+    def search_upcoming(
+        self,
+        now: datetime,
+        *,
+        name: str | None = None,
+        venue: str | None = None,
+        category: str | None = None,
+        starts_from: datetime | None = None,
+        starts_before: datetime | None = None,
+        min_price: Decimal | None = None,
+        max_price: Decimal | None = None,
+    ) -> list[Event]:
+        """Upcoming events matching every filter that was given, soonest first."""
+        query = select(Event).where(Event.starts_at > now)
+        if name:
+            query = query.where(_contains(Event.name, name))
+        if venue:
+            query = query.where(_contains(Event.venue, venue))
+        if category:
+            query = query.where(Event.category == category.strip().lower())
+        if starts_from is not None:
+            query = query.where(Event.starts_at >= starts_from)
+        if starts_before is not None:
+            query = query.where(Event.starts_at < starts_before)
+        if min_price is not None:
+            query = query.where(Event.price >= min_price)
+        if max_price is not None:
+            query = query.where(Event.price <= max_price)
+        return list(self.db.scalars(query.order_by(Event.starts_at, Event.id)))
 
     def add(self, event: Event) -> Event:
         self.db.add(event)

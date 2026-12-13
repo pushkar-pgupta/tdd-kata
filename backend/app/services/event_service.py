@@ -1,9 +1,10 @@
 """Business rules for events."""
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
+from decimal import Decimal
 
 from sqlalchemy.exc import IntegrityError
 
-from app.core.errors import ConflictError, NotFoundError
+from app.core.errors import BadRequestError, ConflictError, NotFoundError
 from app.models.event import Event
 from app.repositories.event_repository import EventRepository
 from app.schemas.event import EventCreate, EventUpdate
@@ -11,6 +12,10 @@ from app.schemas.event import EventCreate, EventUpdate
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _start_of_day(day: date) -> datetime:
+    return datetime.combine(day, time.min, tzinfo=timezone.utc)
 
 
 class EventService:
@@ -32,7 +37,35 @@ class EventService:
             raise ConflictError(f"Event code '{data.code}' already exists")
 
     def list_upcoming(self) -> list[Event]:
-        return self.events.list_upcoming(_now())
+        return self.events.search_upcoming(_now())
+
+    def search(
+        self,
+        *,
+        name: str | None = None,
+        venue: str | None = None,
+        category: str | None = None,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        min_price: Decimal | None = None,
+        max_price: Decimal | None = None,
+    ) -> list[Event]:
+        """Search upcoming events. Dates are inclusive UTC calendar days."""
+        if min_price is not None and max_price is not None and min_price > max_price:
+            raise BadRequestError("min_price cannot be greater than max_price")
+        if date_from is not None and date_to is not None and date_from > date_to:
+            raise BadRequestError("date_from cannot be after date_to")
+
+        return self.events.search_upcoming(
+            _now(),
+            name=name,
+            venue=venue,
+            category=category,
+            starts_from=_start_of_day(date_from) if date_from else None,
+            starts_before=_start_of_day(date_to + timedelta(days=1)) if date_to else None,
+            min_price=min_price,
+            max_price=max_price,
+        )
 
     def update(self, event_id: int, data: EventUpdate) -> Event:
         event = self.get(event_id)

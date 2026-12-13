@@ -1,5 +1,8 @@
 """Event endpoints. Everything needs a login; changes need an admin."""
-from fastapi import APIRouter, Depends
+from datetime import date
+from decimal import Decimal
+
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_user, require_admin
@@ -31,6 +34,30 @@ def create_event(
 def list_events(service: EventService = Depends(get_event_service)):
     """All upcoming events, soonest first."""
     return service.list_upcoming()
+
+
+# Keep /search above any "/{event_id}" route so "search" is never read as an id.
+@router.get("/search", response_model=list[EventOut])
+def search_events(
+    name: str | None = None,
+    venue: str | None = None,
+    category: str | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    min_price: Decimal | None = Query(None, ge=0),
+    max_price: Decimal | None = Query(None, ge=0),
+    service: EventService = Depends(get_event_service),
+):
+    """Search upcoming events. Every filter is optional; given filters are combined."""
+    return service.search(
+        name=name,
+        venue=venue,
+        category=category,
+        date_from=date_from,
+        date_to=date_to,
+        min_price=min_price,
+        max_price=max_price,
+    )
 
 
 @router.put("/{event_id}", response_model=EventOut)
